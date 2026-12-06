@@ -45,24 +45,27 @@ jobs:
 
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           chmod +x "$SDKMANAGER"
-
-          # Buildozerが参照する旧パス tools/bin/sdkmanager からも使えるように配置
           ln -sf "$SDKMANAGER" "$SDK_ROOT/tools/bin/sdkmanager"
 
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33" "build-tools;33.0.2"
 
-          ls -la "$SDK_ROOT/tools/bin/sdkmanager"
-          ls -la "$SDK_ROOT/build-tools"
-
       - name: Cache Buildozer
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-sdk-v6-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-sdk-v7-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
       - name: Build APK
-        run: buildozer android debug
+        run: |
+          set -o pipefail
+          buildozer android debug 2>&1 | tee /tmp/buildozer.log
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "=== EXTRACTED ERRORS ==="
+            grep -iE "error:|exception|failed|no such file|not found" /tmp/buildozer.log | tail -n 30 || true
+            exit $EXIT_CODE
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
