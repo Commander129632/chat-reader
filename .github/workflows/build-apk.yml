@@ -22,49 +22,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config \
-            zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev
+            zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev wget
 
       - name: Install Buildozer and Cython
         run: |
           pip install --upgrade pip
           pip install buildozer cython==0.29.36 virtualenv setuptools wheel
 
-      - name: Install Android SDK & build-tools into Buildozer SDK dir
+      - name: Setup Android SDK & Command Line Tools
         run: |
-          BUILDOZER_SDK="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$BUILDOZER_SDK"
+          set -e
+          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
 
-          # Runner既存のSDKに build-tools があるか探す
-          EXISTING_AIDL=$(find /usr/local/lib/android/sdk -name "aidl" -type f 2>/dev/null | head -n 1 || true)
-          echo "Existing AIDL in /usr/local/lib/android/sdk: ${EXISTING_AIDL:-none}"
-
-          if [ -n "$EXISTING_AIDL" ]; then
-            BT_VER_DIR=$(dirname "$(dirname "$EXISTING_AIDL")")
-            BT_VER=$(basename "$BT_VER_DIR")
-            mkdir -p "$BUILDOZER_SDK/build-tools/$BT_VER"
-            cp -r "$BT_VER_DIR"/* "$BUILDOZER_SDK/build-tools/$BT_VER/"
-            echo "Copied build-tools $BT_VER to $BUILDOZER_SDK/build-tools/$BT_VER"
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdtools.zip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools_extract
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            mv /tmp/cmdtools_extract/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf /tmp/cmdtools.zip /tmp/cmdtools_extract
           fi
 
-          # buildozer.spec の android.build_tools_version に合わせて配置
-          mkdir -p "$BUILDOZER_SDK/build-tools/33.0.2"
-          if [ -n "$EXISTING_AIDL" ]; then
-            cp -r "$BT_VER_DIR"/* "$BUILDOZER_SDK/build-tools/33.0.2/"
-          fi
-
-          echo "Check aidl in BUILDOZER_SDK:"
-          find "$BUILDOZER_SDK" -name "aidl" -type f 2>/dev/null || true
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33" "build-tools;33.0.2"
 
       - name: Cache Buildozer
         uses: actions/cache@v4
         with:
           path: .buildozer
-          key: buildozer-aidl-v4-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-sdk-v5-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
       - name: Build APK
-        run: |
-          set -o pipefail
-          (yes || true) | buildozer android debug
+        run: buildozer android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
