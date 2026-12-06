@@ -35,20 +35,34 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-v3-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
 
-      - name: Build APK
+      - name: Install Android SDK components and Build APK
         run: |
-          yes | buildozer android debug || true
-          if [ -d "$HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin" ]; then
-            yes | "$HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager" \
-              --sdk_root="$HOME/.buildozer/android/platform/android-sdk" \
-              "platforms;android-33" "build-tools;33.0.2" --licenses || true
-            yes | "$HOME/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager" \
-              --sdk_root="$HOME/.buildozer/android/platform/android-sdk" \
-              "platforms;android-33" "build-tools;33.0.2" || true
+          set -e
+          buildozer android debug || true
+
+          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -x "$SDK_ROOT/cmdline-tools/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/bin/sdkmanager"
+          else
+            SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
           fi
-          yes | buildozer android debug
+
+          echo "Found sdkmanager: ${SDKMANAGER:-none}"
+          if [ -n "$SDKMANAGER" ]; then
+            chmod +x "$SDKMANAGER" || true
+            (while true; do echo y; done) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+            (while true; do echo y; done) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-33" "build-tools;33.0.2"
+          fi
+
+          ls -la "$SDK_ROOT/build-tools" || true
+          find "$SDK_ROOT/build-tools" -name "aidl" 2>/dev/null || true
+
+          (while true; do echo y; done) | buildozer android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
