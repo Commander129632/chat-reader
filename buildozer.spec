@@ -9,8 +9,9 @@ requirements = python3,kivy,requests,urllib3,certifi,charset-normalizer,idna,pyj
 orientation = portrait
 fullscreen = 0
 android.permissions = INTERNET
-android.api = 34
+android.api = 33
 android.minapi = 24
+android.build_tools_version = 33.0.2
 android.accept_sdk_license = True
 
 [buildozer]
